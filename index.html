@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI PLOG 生成器</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#fdf6f0; font-family:'PingFang SC','Microsoft YaHei','Hiragino Sans GB',sans-serif;
+  min-height:100vh; display:flex; justify-content:center; padding:16px;
+  color:#4a3728;
+}
+#app{
+  width:100%; max-width:800px; display:flex; flex-direction:column; gap:12px;
+}
+/* 头部 */
+header{
+  text-align:center; padding:8px 0;
+}
+header h1{ font-size:24px; font-weight:700; }
+header p{ font-size:13px; color:#9b8570; margin-top:2px; }
+/* API Key */
+#key-bar{
+  display:flex; gap:8px; align-items:center; justify-content:center;
+}
+#key-bar input{
+  width:280px; padding:6px 12px; border:1.5px solid #e0d3c5; border-radius:20px;
+  font-size:13px; background:#fff; outline:none; font-family:monospace;
+}
+#key-bar input:focus{ border-color:#f0a0a0; }
+#key-bar button{
+  padding:6px 16px; border:none; border-radius:20px; cursor:pointer;
+  font-size:12px; font-weight:600; background:#f0c0b0; color:#fff; transition:0.2s;
+}
+#key-bar button:hover{ background:#e8a090; }
+.key-saved{ color:#7ab87a; font-size:12px; display:none; }
+/* 上传区 */
+#drop-zone{
+  border:2px dashed #e0d0c0; border-radius:16px; padding:40px 20px;
+  text-align:center; cursor:pointer; transition:0.2s;
+  background:#fffdf9; position:relative; min-height:140px;
+  display:flex; align-items:center; justify-content:center;
+}
+#drop-zone:hover,#drop-zone.drag-over{ border-color:#f0a0a0; background:#fff5f0; }
+#drop-zone.has-image{ padding:0; border-style:solid; min-height:0; }
+#drop-zone .hint{ color:#c0a890; font-size:14px; pointer-events:none; }
+#drop-zone .hint .icon{ font-size:40px; display:block; margin-bottom:8px; }
+#drop-zone input[type=file]{ display:none; }
+/* 预览区 */
+#preview-wrap{
+  position:relative; display:none; line-height:0; border-radius:12px; overflow:hidden;
+  box-shadow:0 4px 20px rgba(0,0,0,0.08);
+}
+#preview-wrap.show{ display:block; }
+#preview-canvas{
+  width:100%; height:auto; display:block;
+}
+#anno-canvas{
+  position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;
+}
+#anno-canvas.active{ pointer-events:auto; cursor:default; }
+/* 按钮栏 */
+#btn-row{
+  display:flex; gap:10px; justify-content:center; flex-wrap:wrap;
+}
+#btn-row button{
+  padding:10px 24px; border:none; border-radius:24px; cursor:pointer;
+  font-size:14px; font-weight:600; transition:0.2s; display:flex; align-items:center; gap:6px;
+}
+#btn-row button:disabled{ opacity:0.5; cursor:not-allowed; }
+.btn-upload{ background:#e8d5c0; color:#5a3a2a; }
+.btn-upload:hover:not(:disabled){ background:#dcc8b0; }
+.btn-analyze{ background:#f0a0a0; color:#fff; }
+.btn-analyze:hover:not(:disabled){ background:#e88888; }
+.btn-export{ background:#a0c8e0; color:#fff; }
+.btn-export:hover:not(:disabled){ background:#88b8d4; }
+.btn-add{ background:#c0d8a0; color:#fff; }
+.btn-add:hover:not(:disabled){ background:#b0cc90; }
+/* Loading */
+#loading{
+  display:none; position:fixed; top:0;left:0;width:100%;height:100%;
+  background:rgba(0,0,0,0.3); z-index:999; justify-content:center; align-items:center;
+}
+#loading.show{ display:flex; }
+#loading .spinner{
+  background:#fff; border-radius:20px; padding:30px 40px; text-align:center;
+  box-shadow:0 8px 30px rgba(0,0,0,0.15);
+}
+#loading .dots{ display:flex; gap:6px; justify-content:center; margin:12px 0; }
+#loading .dots span{
+  width:10px;height:10px;border-radius:50%;background:#f0a0a0;
+  animation:bounce 0.6s infinite alternate;
+}
+#loading .dots span:nth-child(2){ animation-delay:0.2s; }
+#loading .dots span:nth-child(3){ animation-delay:0.4s; }
+@keyframes bounce{ to{transform:translateY(-8px);opacity:0.5} }
+/* 编辑弹窗 */
+#edit-popup{
+  display:none; position:fixed; top:0;left:0;width:100%;height:100%; z-index:1000;
+  justify-content:center; align-items:center; background:rgba(0,0,0,0.2);
+}
+#edit-popup.show{ display:flex; }
+#edit-popup .box{
+  background:#fff; border-radius:16px; padding:20px; text-align:center;
+  box-shadow:0 8px 30px rgba(0,0,0,0.15); min-width:260px;
+}
+#edit-popup input{
+  width:100%; padding:8px 12px; border:1.5px solid #e0d0c0; border-radius:12px;
+  font-size:14px; margin:8px 0; outline:none; font-family:inherit;
+}
+#edit-popup .btns{ display:flex; gap:8px; justify-content:center; margin-top:8px; }
+#edit-popup .btns button{
+  padding:6px 20px; border:none; border-radius:16px; cursor:pointer; font-size:13px;
+}
+#edit-popup .btn-save{ background:#f0a0a0; color:#fff; }
+#edit-popup .btn-cancel{ background:#e0d0c0; color:#5a3a2a; }
+/* 响应式 */
+@media(max-width:500px){
+  #key-bar{ flex-direction:column; }
+  #key-bar input{ width:100%; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🎀 AI PLOG 生成器</h1>
+    <p>上传照片，AI 自动添加俏皮标注</p>
+  </header>
+
+  <div id="key-bar">
+    <input type="password" id="api-key" placeholder="输入 OpenAI API Key (sk-...)">
+    <button id="btn-save-key">💾 保存</button>
+    <span class="key-saved" id="key-saved">✅ 已保存</span>
+  </div>
+
+  <div id="drop-zone">
+    <div class="hint"><span class="icon">📸</span>拖拽照片到这里，或点击上传<br><small>也支持 Ctrl+V 粘贴</small></div>
+    <input type="file" id="file-input" accept="image/*">
+  </div>
+
+  <div id="preview-wrap">
+    <canvas id="preview-canvas"></canvas>
+    <canvas id="anno-canvas"></canvas>
+  </div>
+
+  <div id="btn-row">
+    <button class="btn-upload" id="btn-upload">📁 选择照片</button>
+    <button class="btn-analyze" id="btn-analyze" disabled>🔍 AI 分析</button>
+    <button class="btn-add" id="btn-add" disabled>＋ 手动标注</button>
+    <button class="btn-export" id="btn-export" disabled>📥 导出 PNG</button>
+  </div>
+</div>
+
+<div id="loading">
+  <div class="spinner">
+    <p>🔍 AI 正在分析照片...</p>
+    <div class="dots"><span></span><span></span><span></span></div>
+    <p style="font-size:12px;color:#aaa;">已识别 0 个标注</p>
+  </div>
+</div>
+
+<div id="edit-popup">
+  <div class="box">
+    <p style="font-weight:600;">✏️ 编辑文案</p>
+    <input type="text" id="edit-input" maxlength="30">
+    <div class="btns">
+      <button class="btn-save" id="btn-edit-save">保存</button>
+      <button class="btn-cancel" id="btn-edit-cancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════
+// 状态
+// ═══════════════════════════════════
+let image=null;           // HTMLImageElement
+let displayW=0,displayH=0; // 显示尺寸
+let naturalW=0,naturalH=0; // 原始尺寸
+let annotations=[];
+let draggingIdx=-1;
+let dragOffX=0,dragOffY=0;
+let editingIdx=-1;
+let addMode=false;
+
+const previewCanvas=document.getElementById('preview-canvas');
+const pctx=previewCanvas.getContext('2d');
+const annoCanvas=document.getElementById('anno-canvas');
+const actx=annoCanvas.getContext('2d');
+
+const COLORS=['#f0a0a0','#a0c8e0','#c0d8a0','#f0d080','#e0b0f0','#80d0c0','#f0c0a0','#a0b0e0'];
+
+// ═══════════════════════════════════
+// API Key 管理
+// ═══════════════════════════════════
+const apiKeyInput=document.getElementById('api-key');
+const keySaved=document.getElementById('key-saved');
+
+function getApiKey(){
+  return localStorage.getItem('plog_openai_key')||'';
+}
+function saveApiKey(){
+  const key=apiKeyInput.value.trim();
+  if(key){
+    localStorage.setItem('plog_openai_key',key);
+    keySaved.style.display='inline';
+    setTimeout(()=>keySaved.style.display='none',2000);
+  }
+}
+apiKeyInput.value=getApiKey();
+if(getApiKey()) keySaved.style.display='inline';
+document.getElementById('btn-save-key').addEventListener('click',saveApiKey);
+
+// ═══════════════════════════════════
+// 图片上传+缩放
+// ═══════════════════════════════════
+const dropZone=document.getElementById('drop-zone');
+const fileInput=document.getElementById('file-input');
+const previewWrap=document.getElementById('preview-wrap');
+const loadingEl=document.getElementById('loading');
+
+dropZone.addEventListener('click',()=>fileInput.click());
+document.getElementById('btn-upload').addEventListener('click',()=>fileInput.click());
+fileInput.addEventListener('change',e=>{ if(e.target.files[0]) loadImage(e.target.files[0]); });
+
+dropZone.addEventListener('dragover',e=>{ e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop',e=>{
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  if(e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+});
+
+document.addEventListener('paste',e=>{
+  const items=e.clipboardData?.items;
+  if(items) for(const item of items){
+    if(item.type.startsWith('image/')){ loadImage(item.getAsFile()); break; }
+  }
+});
+
+function loadImage(file){
+  const reader=new FileReader();
+  reader.onload=function(){
+    const img=new Image();
+    img.onload=function(){
+      image=img;
+      annotations=[];
+      addMode=false;
+      naturalW=img.naturalWidth;
+      naturalH=img.naturalHeight;
+      // 缩放到最大宽度 1024
+      const maxW=1024;
+      if(naturalW>maxW){ displayW=maxW; displayH=Math.round(naturalH*(maxW/naturalW)); }
+      else{ displayW=naturalW; displayH=naturalH; }
+      previewCanvas.width=displayW;
+      previewCanvas.height=displayH;
+      annoCanvas.width=displayW;
+      annoCanvas.height=displayH;
+      pctx.drawImage(img,0,0,displayW,displayH);
+      actx.clearRect(0,0,displayW,displayH);
+      dropZone.classList.add('has-image');
+      dropZone.querySelector('.hint').style.display='none';
+      previewWrap.classList.add('show');
+      document.getElementById('btn-analyze').disabled=false;
+      document.getElementById('btn-export').disabled=false;
+      document.getElementById('btn-add').disabled=false;
+      drawAnnotations();
+    };
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ═══════════════════════════════════
+// 标注渲染
+// ═══════════════════════════════════
+function px2cx(px){ return px/displayW*naturalW; }
+function cx2px(cx){ return cx/naturalW*displayW; }
+
+function drawAnnotations(){
+  actx.clearRect(0,0,displayW,displayH);
+  annotations.forEach((a,i)=>{
+    const ax=cx2px(a.x), ay=cx2px(a.y); // 锚点（显示坐标）
+    const color=a.color||COLORS[i%COLORS.length];
+
+    // 气泡尺寸
+    const text=a.emoji+' '+a.caption;
+    actx.font='bold 13px "PingFang SC","Microsoft YaHei",sans-serif';
+    const tm=actx.measureText(text);
+    const tw=tm.width, th=20;
+    const padX=14, padY=8;
+    const bw=tw+padX*2, bh=th+padY*2;
+
+    // 气泡位置（默认在锚点右上方）
+    let bx=ax+14, by=ay-bh-10;
+    // 边界检测
+    if(bx+bw>displayW-8) bx=ax-bw-14;
+    if(by<8) by=ay+16;
+    if(bx<8) bx=8;
+
+    // 连接线
+    actx.strokeStyle=color;
+    actx.lineWidth=2;
+    actx.setLineDash([3,3]);
+    const lx1=ax, ly1=ay;
+    const lx2=bx+bw/2, ly2=by+bh;
+    actx.beginPath();
+    if(ay<by){ actx.moveTo(ax,ay); actx.lineTo(ax,by+bh); actx.lineTo(bx+bw/2,by+bh); }
+    else{ actx.moveTo(ax,ay); actx.lineTo(ax,by); actx.lineTo(bx+bw/2,by); }
+    actx.stroke();
+    actx.setLineDash([]);
+
+    // 气泡背景
+    actx.fillStyle='rgba(255,255,255,0.88)';
+    actx.strokeStyle=color;
+    actx.lineWidth=2;
+    roundRect(actx,bx,by,bw,bh,18);
+    actx.fill();
+    actx.stroke();
+
+    // 文字
+    actx.fillStyle='#4a3020';
+    actx.textAlign='left';
+    actx.textBaseline='middle';
+    actx.fillText(text, bx+padX, by+bh/2);
+    actx.textAlign='start';
+    actx.textBaseline='alphabetic';
+
+    // 锚点
+    actx.fillStyle=color;
+    actx.beginPath();
+    actx.arc(ax,ay,5,0,Math.PI*2);
+    actx.fill();
+    actx.fillStyle='#fff';
+    actx.beginPath();
+    actx.arc(ax,ay,2,0,Math.PI*2);
+    actx.fill();
+
+    // 删除按钮
+    if(!addMode){
+      actx.fillStyle='rgba(0,0,0,0.4)';
+      actx.beginPath();
+      actx.arc(bx+bw-4,by+4,9,0,Math.PI*2);
+      actx.fill();
+      actx.fillStyle='#fff';
+      actx.font='bold 10px sans-serif';
+      actx.textAlign='center';
+      actx.textBaseline='middle';
+      actx.fillText('×',bx+bw-4,by+4);
+      actx.textAlign='start';
+      actx.textBaseline='alphabetic';
+    }
+
+    // 存储气泡位置（用于点击检测）
+    a._bx=bx; a._by=by; a._bw=bw; a._bh=bh;
+  });
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ═══════════════════════════════════
+// DeepSeek API
+// ═══════════════════════════════════
+async function analyzeImage(){
+  const apiKey=getApiKey();
+  if(!apiKey){ alert('请先输入 OpenAI API Key（在 platform.openai.com 获取）'); return; }
+  if(!image){ return; }
+
+  loadingEl.classList.add('show');
+  const statusText=loadingEl.querySelector('p:last-child');
+  statusText.textContent='正在识别物体...';
+
+  // 图片转 base64（压缩质量）
+  const tempCanvas=document.createElement('canvas');
+  tempCanvas.width=displayW; tempCanvas.height=displayH;
+  const tctx=tempCanvas.getContext('2d');
+  tctx.drawImage(image,0,0,displayW,displayH);
+  const base64=tempCanvas.toDataURL('image/jpeg',0.75);
+
+  const prompt=`分析这张照片。找出3-6个适合添加PLOG标注的物体、场景或细节（食物、饮品、人物局部、装饰、窗外景色、有趣的细节等）。
+
+返回JSON数组（只返回JSON，不要其他文字）：
+[{
+  "label": "物体简述",
+  "x": 像素x坐标(基于${displayW}px宽),
+  "y": 像素y坐标(基于${displayH}px高),
+  "caption": "俏皮文案，中文8-16字",
+  "emoji": "1-2个相关emoji",
+  "color": "hex色号"
+}]
+
+标注坐标要准确指向物体中心位置。文案要有日常生活气息、可爱俏皮。`;
+
+  try{
+    const resp=await fetch('https://api.openai.com/v1/chat/completions',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'Authorization':`Bearer ${apiKey}`
+      },
+      body:JSON.stringify({
+        model:'gpt-4o-mini',
+        messages:[
+          {role:'system',content:'你是一个充满生活情趣的PLOG创作者。只返回JSON，不要任何解释。'},
+          {role:'user',content:[
+            {type:'text',text:prompt},
+            {type:'image_url',image_url:{url:base64}}
+          ]}
+        ],
+        max_tokens:2048,
+        temperature:0.8
+      })
+    });
+
+    statusText.textContent='正在生成文案...';
+
+    if(!resp.ok){
+      const err=await resp.text();
+      throw new Error(`API 错误 (${resp.status}): ${err}`);
+    }
+
+    const data=await resp.json();
+    const content=data.choices?.[0]?.message?.content||'';
+    // 解析JSON（可能被包裹在代码块中）
+    const jsonStr=content.replace(/```json\s*/g,'').replace(/```\s*/g,'').trim();
+    const objs=JSON.parse(jsonStr);
+
+    if(!Array.isArray(objs)) throw new Error('返回格式不是数组');
+
+    annotations=objs.filter(o=>o.x!=null&&o.y!=null&&o.caption).map(o=>({
+      x:Math.round(px2cx(o.x)),
+      y:Math.round(px2cx(o.y)),
+      caption:o.caption,
+      emoji:o.emoji||'✨',
+      color:o.color||COLORS[Math.floor(Math.random()*COLORS.length)],
+      label:o.label||''
+    }));
+
+    statusText.textContent=`已识别 ${annotations.length} 个标注 ✨`;
+    setTimeout(()=>{ loadingEl.classList.remove('show'); drawAnnotations(); },600);
+
+  }catch(e){
+    loadingEl.classList.remove('show');
+    console.error(e);
+    alert('分析失败: '+e.message+'\n\n请检查API Key是否正确，或稍后重试。');
+  }
+}
+
+document.getElementById('btn-analyze').addEventListener('click',analyzeImage);
+
+// ═══════════════════════════════════
+// 交互：拖拽/双击/删除
+// ═══════════════════════════════════
+annoCanvas.addEventListener('mousedown',e=>{
+  if(addMode){
+    const rect=annoCanvas.getBoundingClientRect();
+    const mx=(e.clientX-rect.left)*(displayW/rect.width);
+    const my=(e.clientY-rect.top)*(displayH/rect.height);
+    annotations.push({
+      x:Math.round(px2cx(mx)), y:Math.round(px2cx(my)),
+      caption:'点击编辑文案', emoji:'✨', color:COLORS[annotations.length%COLORS.length]
+    });
+    addMode=false;
+    annoCanvas.classList.remove('active');
+    document.getElementById('btn-add').textContent='＋ 手动标注';
+    drawAnnotations();
+    return;
+  }
+
+  const rect=annoCanvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(displayW/rect.width);
+  const my=(e.clientY-rect.top)*(displayH/rect.height);
+
+  // 检测点击气泡上的删除按钮
+  for(let i=annotations.length-1;i>=0;i--){
+    const a=annotations[i];
+    if(!a._bx) continue;
+    const delX=a._bx+a._bw-4, delY=a._by+4;
+    if(Math.hypot(mx-delX,my-delY)<12){
+      annotations.splice(i,1);
+      drawAnnotations();
+      return;
+    }
+  }
+
+  // 检测拖拽
+  for(let i=annotations.length-1;i>=0;i--){
+    const a=annotations[i];
+    if(!a._bx) continue;
+    if(mx>=a._bx&&mx<=a._bx+a._bw&&my>=a._by&&my<=a._by+a._bh){
+      draggingIdx=i;
+      dragOffX=mx-a._bx;
+      dragOffY=my-a._by;
+      annoCanvas.style.cursor='grabbing';
+      return;
+    }
+  }
+});
+
+annoCanvas.addEventListener('mousemove',e=>{
+  if(draggingIdx<0) return;
+  const rect=annoCanvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(displayW/rect.width);
+  const my=(e.clientY-rect.top)*(displayH/rect.height);
+  const a=annotations[draggingIdx];
+  const nx=mx-dragOffX, ny=my-dragOffY;
+  // 更新锚点到新位置
+  a.x=Math.round(px2cx(nx+a._bw/2));
+  a.y=Math.round(px2cx(ny+a._bh));
+  drawAnnotations();
+});
+
+annoCanvas.addEventListener('mouseup',()=>{
+  draggingIdx=-1;
+  annoCanvas.style.cursor='default';
+});
+
+annoCanvas.addEventListener('mouseleave',()=>{
+  draggingIdx=-1;
+  annoCanvas.style.cursor='default';
+});
+
+// 双击编辑
+annoCanvas.addEventListener('dblclick',e=>{
+  const rect=annoCanvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(displayW/rect.width);
+  const my=(e.clientY-rect.top)*(displayH/rect.height);
+  for(let i=annotations.length-1;i>=0;i--){
+    const a=annotations[i];
+    if(!a._bx) continue;
+    if(mx>=a._bx&&mx<=a._bx+a._bw&&my>=a._by&&my<=a._by+a._bh){
+      editingIdx=i;
+      document.getElementById('edit-input').value=a.emoji+' '+a.caption;
+      document.getElementById('edit-popup').classList.add('show');
+      return;
+    }
+  }
+});
+
+// 编辑弹窗
+document.getElementById('btn-edit-save').addEventListener('click',()=>{
+  const val=document.getElementById('edit-input').value.trim();
+  if(editingIdx>=0&&val){
+    const a=annotations[editingIdx];
+    // 尝试分离emoji和文案
+    const match=val.match(/^([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2700}-\u{27BF}\s]+)(.*)/u);
+    if(match&&match[2].trim()){
+      a.emoji=match[1].trim();
+      a.caption=match[2].trim();
+    }else{
+      a.caption=val.replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\s]+/u,'').trim()||val;
+    }
+    editingIdx=-1;
+    drawAnnotations();
+  }
+  document.getElementById('edit-popup').classList.remove('show');
+});
+document.getElementById('btn-edit-cancel').addEventListener('click',()=>{
+  editingIdx=-1;
+  document.getElementById('edit-popup').classList.remove('show');
+});
+
+// 手动标注模式
+document.getElementById('btn-add').addEventListener('click',function(){
+  addMode=!addMode;
+  if(addMode){
+    annoCanvas.classList.add('active');
+    this.textContent='📍 点击图片添加标注...';
+  }else{
+    annoCanvas.classList.remove('active');
+    this.textContent='＋ 手动标注';
+  }
+});
+
+// ═══════════════════════════════════
+// 导出
+// ═══════════════════════════════════
+document.getElementById('btn-export').addEventListener('click',()=>{
+  const exportCanvas=document.createElement('canvas');
+  exportCanvas.width=displayW;
+  exportCanvas.height=displayH;
+  const exctx=exportCanvas.getContext('2d');
+  exctx.drawImage(previewCanvas,0,0);
+  exctx.drawImage(annoCanvas,0,0);
+  exportCanvas.toBlob(blob=>{
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download='plog_'+Date.now()+'.png';
+    a.click();
+    URL.revokeObjectURL(url);
+  },'image/png');
+});
+
+// ═══════════════════════════════════
+// 初始化
+// ═══════════════════════════════════
+console.log('🎀 AI PLOG 生成器 v1.0');
+console.log('   OpenAI GPT-4o-mini · 照片标注 · 可拖拽编辑');
+</script>
+</body>
+</html>

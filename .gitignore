@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.env
+*.db
+*.sqlite
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+pixel_garden/
+plog_generator/
+pixel_earth/
+
+.vercel
